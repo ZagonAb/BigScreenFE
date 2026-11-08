@@ -15,8 +15,8 @@ Rectangle {
     property bool lightTheme: false
 
     readonly property color _bgColor: lightTheme ? "#dfe3e8" : "#0b1117"
-    readonly property color _accentColor: lightTheme ? "#1a6b7a" : "#4a9eff"
-    readonly property color _accentLight: lightTheme ? "#4a9eff" : "#4a9eff"
+    readonly property color _accentColor: lightTheme ? "#1a6b7a" : "#25abff"
+    readonly property color _accentLight: lightTheme ? "#25abff" : "#25abff"
     readonly property color _accentDim: lightTheme ? Qt.rgba(26,107,122,0.2) : Qt.rgba(74,158,255,0.2)
     readonly property color _textColor: lightTheme ? "#0d1117" : "#ffffff"
     readonly property color _glowColor: lightTheme ? Qt.rgba(13,17,23,0.3) : Qt.rgba(156,156,156,0.1)
