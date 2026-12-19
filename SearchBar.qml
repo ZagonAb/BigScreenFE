@@ -19,6 +19,7 @@ Item {
 
     signal focusDownRequested()
     signal backToGridRequested()
+    signal raCredentialsSaved()
 
     property bool keyboardOpen: false
     property bool _vkbTyping: false
@@ -764,6 +765,7 @@ Item {
             vkb.hide()
             raBtn.forceActiveFocus()
             root._raUser = api.memory.has("ra_api_user") ? api.memory.get("ra_api_user") : ""
+            root.raCredentialsSaved()
         }
 
         onPopupClosed: {

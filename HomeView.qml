@@ -110,19 +110,35 @@ FocusScope {
 
     property var _recGames: []
     property var _recReasons: []
-    readonly property string _raApiKey: api.memory.has("ra_api_key") ? api.memory.get("ra_api_key") : ""
-    readonly property string _raUser: api.memory.has("ra_api_user") ? api.memory.get("ra_api_user") : ""
     property var _raRecentGames: []
     property bool _raLoading: false
+    property int _raReqId: 0
+
+    function _raCreds() {
+        return {
+            user: api.memory.has("ra_api_user") ? api.memory.get("ra_api_user") : "",
+            key:  api.memory.has("ra_api_key")  ? api.memory.get("ra_api_key")  : ""
+        };
+    }
+
+    function reloadRA() { _loadRARecent(); }
 
     function _loadRARecent() {
+        var creds = _raCreds();
+        var reqId = ++_raReqId;
+        if (creds.user === "" || creds.key === "") {
+            _raRecentGames = [];
+            _raLoading = false;
+            return;
+        }
         _raLoading = true;
         var xhr = new XMLHttpRequest();
         var url = "https://retroachievements.org/API/API_GetUserRecentlyPlayedGames.php"
-        + "?y=" + _raApiKey + "&u=" + _raUser + "&c=8";
+        + "?y=" + encodeURIComponent(creds.key) + "&u=" + encodeURIComponent(creds.user) + "&c=8";
         xhr.open("GET", url, true);
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            if (reqId !== root._raReqId) return;
             _raLoading = false;
             if (xhr.status !== 200) return;
             try {

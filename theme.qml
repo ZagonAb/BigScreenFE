@@ -555,6 +555,7 @@ FocusScope {
                 else if (homeLoader.item) homeLoader.item.forceActiveFocus()
             }
             onBackToGridRequested: root._returnToSearchOrigin()
+            onRaCredentialsSaved: { if (homeLoader.item) homeLoader.item.reloadRA() }
         }
 
         Connections {
