@@ -51,24 +51,96 @@ FocusScope {
     readonly property color _cancelBtnBorderFocus: lightTheme ? "#dc2626" : "#e74c3c"
     readonly property color _cancelBtnText: lightTheme ? "#5a6472" : "#8b929a"
     readonly property color _cancelBtnTextFocus: lightTheme ? "#dc2626" : "#e74c3c"
-
     property string _testState: "idle"
     property string _testMsg: ""
     property string _activeField: "none"
 
-    function appendToUser(ch) {
-        if (_testState !== "testing") _userInput.text += ch
+
+    function _inputOf(field) { return field === "key" ? _keyInput : _userInput }
+
+    function _targetField() {
+        if (_userFieldScope.activeFocus) return "user"
+        if (_keyFieldScope.activeFocus) return "key"
+        return root._activeField === "key" ? "key" : "user"
     }
-    function backspaceUser() {
-        if (_testState !== "testing" && _userInput.text.length > 0)
-            _userInput.text = _userInput.text.slice(0, -1)
+
+    function _insertAtCursor(input, str) {
+        if (!str || str.length === 0) return
+        var a = input.selectionStart
+        var b = input.selectionEnd
+        if (a === b) { a = input.cursorPosition; b = a }
+        var t = input.text
+        input.text = t.slice(0, a) + str + t.slice(b)
+        input.cursorPosition = a + str.length
     }
-    function appendToKey(ch) {
-        if (_testState !== "testing") _keyInput.text += ch
+
+    function _deleteBackward(input) {
+        var a = input.selectionStart
+        var b = input.selectionEnd
+        var t = input.text
+        if (a !== b) {
+            input.text = t.slice(0, a) + t.slice(b)
+            input.cursorPosition = a
+        } else if (input.cursorPosition > 0) {
+            var p = input.cursorPosition
+            input.text = t.slice(0, p - 1) + t.slice(p)
+            input.cursorPosition = p - 1
+        }
     }
-    function backspaceKey() {
-        if (_testState !== "testing" && _keyInput.text.length > 0)
-            _keyInput.text = _keyInput.text.slice(0, -1)
+
+    function appendToUser(ch) { if (_testState !== "testing") _insertAtCursor(_userInput, ch) }
+    function backspaceUser()  { if (_testState !== "testing") _deleteBackward(_userInput) }
+    function appendToKey(ch)  { if (_testState !== "testing") _insertAtCursor(_keyInput, ch) }
+    function backspaceKey()   { if (_testState !== "testing") _deleteBackward(_keyInput) }
+
+    function _readClipboard() {
+        _clipHelper.text = ""
+        _clipHelper.paste()
+        var t = _clipHelper.text
+        _clipHelper.text = ""
+        return t.replace(/[\r\n\t\u2028\u2029]+/g, "").trim()
+    }
+
+    function performEditAction(action) {
+        if (_testState === "testing") return
+        var input = _inputOf(_targetField())
+        if (action === "selectAll") {
+            input.selectAll()
+        } else if (action === "copy") {
+            if (input.selectedText.length > 0) input.copy()
+        } else if (action === "cut") {
+            if (input.selectedText.length > 0) {
+                input.copy()
+                _deleteBackward(input)
+            }
+        } else if (action === "paste") {
+            _insertAtCursor(input, _readClipboard())
+        }
+    }
+
+    function _clipboardActionForKey(event) {
+        var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+        if ((ctrl && event.key === Qt.Key_A) || event.matches(StandardKey.SelectAll)) return "selectAll"
+        if ((ctrl && event.key === Qt.Key_C) || event.matches(StandardKey.Copy))      return "copy"
+        if ((ctrl && event.key === Qt.Key_X) || event.matches(StandardKey.Cut))       return "cut"
+        if ((ctrl && event.key === Qt.Key_V) || event.matches(StandardKey.Paste))     return "paste"
+        return ""
+    }
+
+    function _handleEditKey(event) {
+        var action = _clipboardActionForKey(event)
+        if (action !== "") {
+            event.accepted = true
+            if (!event.isAutoRepeat) performEditAction(action)
+            return true
+        }
+        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            event.accepted = true
+            if (!event.isAutoRepeat)
+                focusFieldSafe(_targetField() === "user" ? "key" : "user")
+            return true
+        }
+        return false
     }
 
     function focusFieldSafe(field) {
@@ -76,7 +148,16 @@ FocusScope {
             else _userFieldScope.forceActiveFocus()
     }
 
+    function switchField(field) {
+        if (_testState === "testing") return
+        _inputOf(field === "key" ? "user" : "key").deselect()
+        root._activeField = field
+        if (field === "key") root.keyInputActivated()
+        else root.userInputActivated()
+    }
+
     function _activateField(field) {
+        _inputOf(field === "key" ? "user" : "key").deselect()
         root._activeField = field
         if (field === "key") {
             _keyFieldScope.forceActiveFocus()
@@ -161,6 +242,13 @@ FocusScope {
             isOpen = false
             root.credentialsSaved()
         }
+    }
+
+    TextEdit {
+        id: _clipHelper
+        visible: false
+        width: 0; height: 0
+        textFormat: TextEdit.PlainText
     }
 
     Timer {
@@ -259,8 +347,11 @@ FocusScope {
 
                 readonly property bool _highlighted: activeFocus || root._activeField === "user"
 
+                onActiveFocusChanged: if (activeFocus && root.isOpen) root._activeField = "user"
+
                 Keys.onPressed: {
                     if (root._testState === "testing") { event.accepted = true; return }
+                    if (root._handleEditKey(event)) return
                     if (!event.isAutoRepeat && api.keys.isAccept(event)) {
                         event.accepted = true
                         root._activateField("user")
@@ -268,9 +359,8 @@ FocusScope {
                     }
                     if (api.keys.isCancel(event)) {
                         event.accepted = true
-                        if (_userInput.text.length > 0)
-                            _userInput.text = _userInput.text.slice(0, -1)
-                            return
+                        root.backspaceUser()
+                        return
                     }
                 }
                 Keys.onDownPressed: { event.accepted = true; _keyFieldScope.forceActiveFocus() }
@@ -306,6 +396,7 @@ FocusScope {
                             color: _inputText; font.pixelSize: vpx(13)
                             font.family: global.fonts.sans
                             selectionColor: "#2a6496"; selectedTextColor: "#ffffff"
+                            persistentSelection: true
                             clip: true
                             readOnly: true
                             activeFocusOnPress: false
@@ -358,8 +449,11 @@ FocusScope {
 
                 readonly property bool _highlighted: activeFocus || root._activeField === "key"
 
+                onActiveFocusChanged: if (activeFocus && root.isOpen) root._activeField = "key"
+
                 Keys.onPressed: {
                     if (root._testState === "testing") { event.accepted = true; return }
+                    if (root._handleEditKey(event)) return
                     if (!event.isAutoRepeat && api.keys.isAccept(event)) {
                         event.accepted = true
                         root._activateField("key")
@@ -367,9 +461,8 @@ FocusScope {
                     }
                     if (api.keys.isCancel(event)) {
                         event.accepted = true
-                        if (_keyInput.text.length > 0)
-                            _keyInput.text = _keyInput.text.slice(0, -1)
-                            return
+                        root.backspaceKey()
+                        return
                     }
                 }
                 Keys.onUpPressed: { event.accepted = true; _userFieldScope.forceActiveFocus() }
@@ -406,6 +499,7 @@ FocusScope {
                             color: _inputText; font.pixelSize: vpx(13)
                             font.family: global.fonts.sans
                             selectionColor: "#2a6496"; selectedTextColor: "#ffffff"
+                            persistentSelection: true
                             clip: true
                             readOnly: true
                             activeFocusOnPress: false

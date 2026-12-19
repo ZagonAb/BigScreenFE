@@ -18,7 +18,11 @@ Item {
     signal keyTapped(string ch)
     signal backspacePressed()
     signal closeRequested()
+    signal editAction(string action)
+    signal nextFieldRequested()
 
+    property bool credentialMode: false
+    property string fieldNavLabel: "NEXT »"
     readonly property color _kbBg: lightTheme ? "#dfe3e8" : "#0b1117"
     readonly property color _separatorColor: lightTheme ? "#c8cdd5" : "#1e2a35"
     readonly property color _keyBgNormal: lightTheme ? "#e9ecef" : "#111921"
@@ -88,7 +92,7 @@ Item {
             Behavior on color { ColorAnimation { duration: 300 } }
         }
 
-        property var rows: [
+        property var _baseRows: [
             [
                 {lbl:"1",   shiftLbl:"!",  val:"1",   shiftVal:"!",  isLetter:false, type:"char",  w:1   },
                 {lbl:"2",   shiftLbl:"@",  val:"2",   shiftVal:"@",  isLetter:false, type:"char",  w:1   },
@@ -150,6 +154,15 @@ Item {
             ]
         ]
 
+        property var rows: {
+            if (!root.credentialMode) return _baseRows
+            var r = _baseRows.slice()
+            r[2] = _baseRows[2].concat([
+                {lbl:"", shiftLbl:"", val:"", shiftVal:"", isLetter:false, type:"next", w:1.5}
+            ])
+            return r
+        }
+
         FocusScope {
             id: keyGrid
             anchors {
@@ -180,12 +193,36 @@ Item {
                 else if (t === "shift") { root.shiftMode = !root.shiftMode; return }
                 else if (t === "bs") { root.backspacePressed(); return }
                 else if (t === "hide") { root.closeRequested(); return }
+                else if (t === "next") { root.nextFieldRequested(); return }
                 else if (t === "space") { root.keyTapped(" "); return }
                 var base = root.shiftMode ? kd.shiftVal : kd.val
                 root.keyTapped((kd.isLetter && root.capsLock) ? base.toUpperCase() : base)
             }
 
+            function clipboardActionForKey(event) {
+                var ctrl = (event.modifiers & Qt.ControlModifier) !== 0
+                if ((ctrl && event.key === Qt.Key_A) || event.matches(StandardKey.SelectAll)) return "selectAll"
+                if ((ctrl && event.key === Qt.Key_C) || event.matches(StandardKey.Copy))      return "copy"
+                if ((ctrl && event.key === Qt.Key_X) || event.matches(StandardKey.Cut))       return "cut"
+                if ((ctrl && event.key === Qt.Key_V) || event.matches(StandardKey.Paste))     return "paste"
+                return ""
+            }
+
             Keys.onPressed: {
+                if (root.credentialMode) {
+                    var act = clipboardActionForKey(event)
+                    if (act !== "") {
+                        event.accepted = true
+                        if (!event.isAutoRepeat) root.editAction(act)
+                        return
+                    }
+                    if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                        event.accepted = true
+                        if (!event.isAutoRepeat) root.nextFieldRequested()
+                        return
+                    }
+                }
+
                 if (event.key === Qt.Key_Up) {
                     if (focusRow === 0) {
                         event.accepted = true
@@ -252,6 +289,7 @@ Item {
                                         if (t === "caps") return root.capsLock ? "CAPS" : "Caps"
                                             if (t === "shift") return root.shiftMode ? "SHIFT" : "Shift"
                                                 if (t === "bs" || t === "hide") return kd.lbl
+                                            if (t === "next") return root.fieldNavLabel
                                                     if (t === "space") return "SPACE"
                                                         var base = root.shiftMode ? kd.shiftLbl : kd.lbl
                                                         return (kd.isLetter && root.capsLock) ? base.toUpperCase() : base
@@ -268,7 +306,8 @@ Item {
                                         if (isActive) return _keyBgActive
                                             if (isToggleOn) return _keyBgToggle
                                                 if (kd.type === "bs" || kd.type === "hide" ||
-                                                    kd.type === "caps" || kd.type === "shift")
+                                                    kd.type === "caps" || kd.type === "shift" ||
+                                                    kd.type === "next")
                                                     return _keyBgSpecial
                                                     return _keyBgNormal
                                     }
@@ -379,7 +418,7 @@ Item {
                                         font.pixelSize: {
                                             var t = kd.type
                                             if (t === "space") return vpx(14)
-                                                if (t === "caps" || t === "shift") return vpx(15)
+                                                if (t === "caps" || t === "shift" || t === "next") return vpx(15)
                                                     return vpx(20)
                                         }
                                         font.family: global.fonts.sans

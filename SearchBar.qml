@@ -741,7 +741,8 @@ Item {
             root._raActiveField = "user"
             if (!root._raVkbSuppressReopen) {
                 root.keyboardOpen = true
-                vkb.show()
+                if (vkb.isVisible) vkb.forceActiveFocusOnKeyGrid()
+                else vkb.show()
             }
         }
 
@@ -750,7 +751,8 @@ Item {
             root._raActiveField = "key"
             if (!root._raVkbSuppressReopen) {
                 root.keyboardOpen = true
-                vkb.show()
+                if (vkb.isVisible) vkb.forceActiveFocusOnKeyGrid()
+                else vkb.show()
             }
         }
 
@@ -780,6 +782,18 @@ Item {
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         bottomBarHeight: vpx(48)
         lightTheme: root.lightTheme
+
+        credentialMode: root._raVkbMode
+        fieldNavLabel: root._raActiveField === "user" ? "API KEY »" : "« USER"
+
+        onEditAction: function(action) {
+            if (root._raVkbMode) credentialsPopup.performEditAction(action)
+        }
+
+        onNextFieldRequested: {
+            if (root._raVkbMode)
+                credentialsPopup.switchField(root._raActiveField === "user" ? "key" : "user")
+        }
 
         onKeyTapped: function(ch) {
             if (root._raVkbMode) {
